@@ -2,7 +2,7 @@ name: Build Flutter Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   workflow_dispatch:
 
 jobs:
@@ -44,3 +44,4 @@ jobs:
         with:
           name: csc-outreach-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+

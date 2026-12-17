@@ -36,3 +36,7 @@ flutter_app/pubspec.lock
 # Node (if any)
 node_modules/
 
+
+# Local data exports
+/data/*.gz
+

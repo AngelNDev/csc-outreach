@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/src/config.php';
+require_once __DIR__ . '/src/auth.php';
+auth_require_web();
 require_once __DIR__ . '/src/mailer.php';
 require_once __DIR__ . '/src/directory.php';
 
@@ -200,6 +202,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
     } catch (e) {}
     </script>
     <link rel="stylesheet" href="assets/app.css?v=18">
+    <link rel="stylesheet" href="assets/desktop.css?v=1">
 </head>
 <body>
 <div class="side-backdrop" id="sideBackdrop"></div>
@@ -281,6 +284,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H1a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 2.6 7a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 7 2.6h.1A1.7 1.7 0 0 0 9 1V1a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 2.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 3Z"/></svg>
                 Settings
             </button>
+            <a class="btn btn-ghost btn-sm" href="logout.php" title="Sign out">Logout</a>
             <button class="btn btn-ghost btn-sm btn-icon" id="themeBtn" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme"></button>
         </div>
     </aside>
@@ -686,3 +690,5 @@ var SENT_COUNT = <?= (int)$sentTodayCount ?>;
 <script src="assets/app.js?v=31"></script>
 </body>
 </html>
+
+

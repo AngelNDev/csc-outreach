@@ -1,0 +1,148 @@
+<?php
+declare(strict_types=1);
+
+const AUTH_USER = 'LoveGod';
+const AUTH_PASS_HASH = '$2y$10$HkPL3a2InRjaFy.o.mXIc.69tY2ptmIl4YXvUeFPvAJi/b8ElwuYe';
+
+function auth_secret(): string {
+    $key = getenv('APP_AUTH_SECRET');
+    if (is_string($key) && strlen($key) >= 16) return $key;
+    // Fallback: stable per-install secret derived from DB path (better set APP_AUTH_SECRET in prod).
+    return hash('sha256', 'csc-outreach|' . __FILE__ . '|' . (defined('APP_DB') ? APP_DB : 'app'));
+}
+
+function auth_start_session(): void {
+    if (session_status() === PHP_SESSION_ACTIVE) return;
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+    session_name('cscsess');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'httponly' => true,
+        'secure' => $secure,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+function auth_login(string $username, string $password): bool {
+    auth_start_session();
+    auth_rate_limit_guard('login');
+    $okUser = hash_equals(AUTH_USER, $username);
+    $okPass = password_verify($password, AUTH_PASS_HASH);
+    if (!$okUser || !$okPass) {
+        auth_rate_limit_record_failure('login');
+        usleep(250000); // slow brute force
+        return false;
+    }
+    session_regenerate_id(true);
+    $_SESSION['auth_user'] = AUTH_USER;
+    $_SESSION['auth_at'] = time();
+    $_SESSION['csrf'] = bin2hex(random_bytes(16));
+    auth_rate_limit_clear('login');
+    return true;
+}
+
+function auth_logout(): void {
+    auth_start_session();
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $p = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $p['path'] ?? '/', $p['domain'] ?? '', (bool)($p['secure'] ?? false), (bool)($p['httponly'] ?? true));
+    }
+    session_destroy();
+}
+
+function auth_logged_in(): bool {
+    auth_start_session();
+    return isset($_SESSION['auth_user']) && hash_equals(AUTH_USER, (string)$_SESSION['auth_user']);
+}
+
+function auth_require_web(): void {
+    if (auth_logged_in()) return;
+    $next = $_SERVER['REQUEST_URI'] ?? 'index.php';
+    header('Location: login.php?next=' . urlencode((string)$next));
+    exit;
+}
+
+function auth_csrf_token(): string {
+    auth_start_session();
+    if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
+    return (string)$_SESSION['csrf'];
+}
+
+function auth_csrf_check(?string $token): bool {
+    auth_start_session();
+    $real = (string)($_SESSION['csrf'] ?? '');
+    return $real !== '' && is_string($token) && hash_equals($real, $token);
+}
+
+function auth_issue_api_token(int $ttlSeconds = 604800): array {
+    $exp = time() + $ttlSeconds;
+    $payload = base64_encode(json_encode(['u' => AUTH_USER, 'exp' => $exp], JSON_UNESCAPED_SLASHES));
+    $sig = hash_hmac('sha256', $payload, auth_secret());
+    return ['token' => $payload . '.' . $sig, 'expires_at' => $exp];
+}
+
+function auth_verify_api_token(?string $token): bool {
+    if (!is_string($token) || $token === '') return false;
+    $parts = explode('.', $token, 2);
+    if (count($parts) !== 2) return false;
+    [$payload, $sig] = $parts;
+    $expected = hash_hmac('sha256', $payload, auth_secret());
+    if (!hash_equals($expected, $sig)) return false;
+    $data = json_decode((string)base64_decode($payload, true), true);
+    if (!is_array($data)) return false;
+    if (!hash_equals(AUTH_USER, (string)($data['u'] ?? ''))) return false;
+    if ((int)($data['exp'] ?? 0) < time()) return false;
+    return true;
+}
+
+function auth_bearer_token(): ?string {
+    $h = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+    if (is_string($h) && preg_match('/^Bearer\s+(.+)$/i', trim($h), $m)) return trim($m[1]);
+    return null;
+}
+
+function auth_require_api(): void {
+    if (auth_logged_in()) return;
+    $token = auth_bearer_token();
+    if (auth_verify_api_token($token)) return;
+    while (ob_get_level() > 0) { @ob_end_clean(); }
+    http_response_code(401);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ok' => false, 'error' => 'Unauthorized'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+function auth_rate_limit_guard(string $bucket): void {
+    auth_start_session();
+    $key = 'rl_' . $bucket;
+    $now = time();
+    $entry = $_SESSION[$key] ?? ['count' => 0, 'until' => 0];
+    if (($entry['until'] ?? 0) > $now && ($entry['count'] ?? 0) >= 8) {
+        http_response_code(429);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'Too many login attempts. Try again later.';
+        exit;
+    }
+    if (($entry['until'] ?? 0) <= $now) {
+        $_SESSION[$key] = ['count' => 0, 'until' => $now + 600];
+    }
+}
+
+function auth_rate_limit_record_failure(string $bucket): void {
+    auth_start_session();
+    $key = 'rl_' . $bucket;
+    $now = time();
+    $entry = $_SESSION[$key] ?? ['count' => 0, 'until' => $now + 600];
+    $entry['count'] = (int)($entry['count'] ?? 0) + 1;
+    if (($entry['until'] ?? 0) <= $now) $entry['until'] = $now + 600;
+    $_SESSION[$key] = $entry;
+}
+
+function auth_rate_limit_clear(string $bucket): void {
+    auth_start_session();
+    unset($_SESSION['rl_' . $bucket]);
+}

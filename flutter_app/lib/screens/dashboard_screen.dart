@@ -6,9 +6,11 @@ import '../theme/app_theme.dart';
 import '../widgets/professor_card.dart';
 import '../widgets/preview_sheet.dart';
 import '../widgets/stat_tile.dart';
+import 'login_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  final ApiService? api;
+  const DashboardScreen({super.key, this.api});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -76,13 +78,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _init() async {
     try {
-      final api = await ApiService.create();
+      final api = widget.api ?? await ApiService.create();
       setState(() {
         _api = api;
         _booting = false;
       });
       await _refreshAll(reset: true);
     } catch (e) {
+      if (e is AuthException) { _handleAuthError(e); return; }
       setState(() {
         _booting = false;
         _bootError = e.toString();
@@ -167,6 +170,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _loadingMore = false;
       });
     } catch (e) {
+      if (e is AuthException) { _handleAuthError(e); return; }
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -336,6 +340,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _logout() async {
+    final ok = await _confirm('Sign out?', 'You will need to sign in again to use the app.', okLabel: 'Sign out');
+    if (!ok || _api == null) return;
+    await _api!.logout();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => LoginScreen(api: _api!)),
+      (_) => false,
+    );
+  }
+
+  void _handleAuthError(Object e) {
+    if (e is AuthException && mounted && _api != null) {
+      _api!.setToken(null);
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => LoginScreen(api: _api!)),
+        (_) => false,
+      );
+    }
+  }
+
   Future<void> _openSettings() async {
     final ctrl = TextEditingController(text: _api?.baseUrl ?? '');
     final saved = await showDialog<bool>(
@@ -427,6 +452,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             tooltip: 'Settings',
             onPressed: _openSettings,
             icon: const Icon(Icons.settings_outlined),
+          ),
+          IconButton(
+            tooltip: 'Logout',
+            onPressed: _logout,
+            icon: const Icon(Icons.logout),
           ),
           const SizedBox(width: 4),
         ],
@@ -759,5 +789,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 }
+
+
+
+
+
+
 
 

@@ -11,18 +11,40 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class AuthException extends ApiException {
+  AuthException(super.message) : super(statusCode: 401);
+}
+
 class ApiService {
   String baseUrl;
-  ApiService(this.baseUrl);
+  String? token;
+  ApiService(this.baseUrl, {this.token});
 
   static Future<ApiService> create() async {
     final url = await AppConfig.getBaseUrl();
-    return ApiService(url);
+    final token = await AppConfig.getToken();
+    return ApiService(url, token: token);
   }
 
   Future<void> updateBaseUrl(String url) async {
     baseUrl = url.trim();
     await AppConfig.setBaseUrl(baseUrl);
+  }
+
+  Future<void> setToken(String? value) async {
+    token = value;
+    if (value == null || value.isEmpty) {
+      await AppConfig.clearToken();
+    } else {
+      await AppConfig.setToken(value);
+    }
+  }
+
+  Map<String, String> _headers({bool json = false}) {
+    final h = <String, String>{};
+    if (json) h['Content-Type'] = 'application/json';
+    if (token != null && token!.isNotEmpty) h['Authorization'] = 'Bearer $token';
+    return h;
   }
 
   Uri _uri(String action, [Map<String, String>? params]) {
@@ -32,7 +54,7 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> _get(String action, [Map<String, String>? params]) async {
-    final res = await http.get(_uri(action, params)).timeout(const Duration(seconds: 30));
+    final res = await http.get(_uri(action, params), headers: _headers()).timeout(const Duration(seconds: 30));
     return _decode(res);
   }
 
@@ -41,10 +63,10 @@ class ApiService {
     http.Response res;
     if (jsonBody != null) {
       res = await http
-          .post(uri, headers: {'Content-Type': 'application/json'}, body: jsonEncode(jsonBody))
+          .post(uri, headers: _headers(json: true), body: jsonEncode(jsonBody))
           .timeout(const Duration(seconds: 60));
     } else {
-      res = await http.post(uri, body: fields).timeout(const Duration(seconds: 60));
+      res = await http.post(uri, headers: _headers(), body: fields).timeout(const Duration(seconds: 60));
     }
     return _decode(res);
   }
@@ -62,10 +84,32 @@ class ApiService {
       if (e is ApiException) rethrow;
       throw ApiException('Invalid server response (${res.statusCode}).');
     }
+    if (res.statusCode == 401) {
+      throw AuthException((data['error'] ?? 'Unauthorized').toString());
+    }
     if (res.statusCode >= 400) {
       throw ApiException((data['error'] ?? 'Request failed').toString(), statusCode: res.statusCode);
     }
     return data;
+  }
+
+  Future<void> login(String username, String password) async {
+    final data = await _post('login', jsonBody: {'username': username, 'password': password});
+    if (data['ok'] != true) {
+      throw ApiException((data['error'] ?? 'Login failed').toString());
+    }
+    final t = (data['token'] ?? '').toString();
+    if (t.isEmpty) throw ApiException('Login failed: missing token.');
+    await setToken(t);
+  }
+
+  Future<void> logout() async {
+    try {
+      await _post('logout');
+    } catch (_) {
+      // Ignore network/logout errors; local token clear is enough.
+    }
+    await setToken(null);
   }
 
   Future<DashboardStats> fetchStats() async {

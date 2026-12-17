@@ -31,9 +31,38 @@ register_shutdown_function(static function (): void {
 require_once __DIR__ . '/src/config.php';
 require_once __DIR__ . '/src/mailer.php';
 require_once __DIR__ . '/src/directory.php';
+require_once __DIR__ . '/src/config.php';
+require_once __DIR__ . '/src/mailer.php';
+require_once __DIR__ . '/src/directory.php';
 require_once __DIR__ . '/src/uni_images.php';
+require_once __DIR__ . '/src/auth.php';
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
+
+// Public auth endpoint for the Flutter/mobile client.
+if ($action === 'login') {
+    $input = read_json_body();
+    $username = (string) ($input['username'] ?? $_POST['username'] ?? '');
+    $password = (string) ($input['password'] ?? $_POST['password'] ?? '');
+    if (!auth_login($username, $password)) {
+        out(['ok' => false, 'error' => 'Invalid username or password']);
+    }
+    $token = auth_issue_api_token();
+    out(['ok' => true, 'user' => AUTH_USER, 'token' => $token['token'], 'expires_at' => $token['expires_at']]);
+}
+
+if ($action === 'logout') {
+    auth_logout();
+    out(['ok' => true]);
+}
+
+if ($action === 'me') {
+    auth_require_api();
+    out(['ok' => true, 'user' => AUTH_USER]);
+}
+
+// All other API actions require authentication.
+auth_require_api();
 
 function out(mixed $d): never {
     // Drop any buffered warnings so the response is always clean JSON.
@@ -306,3 +335,4 @@ case 'test_smtp':
 default:
     out(['ok'=>false,'error'=>'Unknown action']);
 }
+

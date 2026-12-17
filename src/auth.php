@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const AUTH_USER = 'LoveGod';
+const AUTH_USER = 'LoveGod'; // v2
 const AUTH_PASS_HASH = '$2y$10$nyQyfxedkunhukj7ju7zhujTu8aegQ8a6235SniLJZu6eNG0GTEwq';
 
 function auth_secret(): string {

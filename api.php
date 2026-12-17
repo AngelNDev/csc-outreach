@@ -45,7 +45,8 @@ if ($action === 'login') {
     $username = (string) ($input['username'] ?? $_POST['username'] ?? '');
     $password = (string) ($input['password'] ?? $_POST['password'] ?? '');
     if (!auth_login($username, $password)) {
-        out(['ok' => false, 'error' => 'Invalid username or password']);
+        $reason = $GLOBALS['AUTH_FAIL_REASON'] ?? 'invalid';
+        out(['ok' => false, 'error' => 'Invalid username or password', 'reason' => $reason]);
     }
     $token = auth_issue_api_token();
     out(['ok' => true, 'user' => auth_user(), 'token' => $token['token'], 'expires_at' => $token['expires_at']]);

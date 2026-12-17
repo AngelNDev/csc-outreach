@@ -60,6 +60,7 @@ function auth_login(string $username, string $password): bool {
     if (!$okUser || !$okPass) {
         auth_rate_limit_record_failure('login');
         usleep(250000); // slow brute force
+        $GLOBALS['AUTH_FAIL_REASON'] = !$okUser ? 'bad_user' : 'bad_pass';
         return false;
     }
     session_regenerate_id(true);

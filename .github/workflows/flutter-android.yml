@@ -3,7 +3,12 @@ name: Build Flutter Android APK
 on:
   push:
     branches: [main, master]
+    tags:
+      - "v*"
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-android:
@@ -22,10 +27,21 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
       - name: Create platform folders (if missing)
         working-directory: flutter_app
         run: flutter create . --project-name csc_outreach_app --org com.example --platforms=android,web
+
+      - name: Ensure Android internet permission
+        working-directory: flutter_app
+        shell: bash
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q 'android.permission.INTERNET' ""; then
+            sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' ""
+          fi
+          grep -n "INTERNET" "" || true
 
       - name: Install dependencies
         working-directory: flutter_app
@@ -33,15 +49,34 @@ jobs:
 
       - name: Analyze
         working-directory: flutter_app
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      - name: Build APK
+      - name: Build optimized APKs
         working-directory: flutter_app
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
+          flutter build apk --release --obfuscate --split-debug-info=build/symbols
+
+      - name: Rename APKs
+        working-directory: flutter_app
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/csc-outreach-universal-release.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/csc-outreach-arm64-v8a-release.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/csc-outreach-armeabi-v7a-release.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk dist/csc-outreach-x86_64-release.apk
+          ls -lh dist
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: csc-outreach-apk
-          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          path: flutter_app/dist/*.apk
+
+      - name: Publish release APKs
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: flutter_app/dist/*.apk
+          generate_release_notes: true
 

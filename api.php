@@ -56,6 +56,11 @@ if ($action === 'logout') {
     out(['ok' => true]);
 }
 
+// Public healthcheck (used by hosting platforms). No sensitive data.
+if ($action === 'health') {
+    out(['ok' => true, 'status' => 'up']);
+}
+
 if ($action === 'me') {
     auth_require_api();
     out(['ok' => true, 'user' => AUTH_USER]);
@@ -335,4 +340,5 @@ case 'test_smtp':
 default:
     out(['ok'=>false,'error'=>'Unknown action']);
 }
+
 

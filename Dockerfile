@@ -5,6 +5,7 @@ RUN apt-get update \
     && docker-php-ext-install pdo pdo_sqlite \
     && rm -rf /var/lib/apt/lists/*
 
+ARG CACHE_BUST=2026-12-17
 WORKDIR /app
 COPY . /app
 RUN chmod +x /app/start.sh
@@ -17,3 +18,4 @@ ENV PORT=8000
 EXPOSE 8000
 
 CMD ["sh", "/app/start.sh"]
+

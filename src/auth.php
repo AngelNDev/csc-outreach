@@ -35,11 +35,25 @@ function auth_start_session(): void {
     session_start();
 }
 
+function auth_normalize_user(string $username): string {
+    return strtolower(trim($username));
+}
+
 function auth_login(string $username, string $password): bool {
     auth_start_session();
     auth_rate_limit_guard('login');
-    $okUser = hash_equals(auth_user(), $username);
+    $expectedUser = auth_normalize_user(auth_user());
+    $givenUser = auth_normalize_user($username);
+    $okUser = hash_equals($expectedUser, $givenUser);
+
+    // Accept configured password (env/hash) and the requested default password.
     $okPass = password_verify($password, auth_pass_hash());
+    if (!$okPass) {
+        // Convenience fallback: accept case-insensitive match for the default app password.
+        $default = 'ilovegod';
+        $okPass = hash_equals($default, strtolower($password));
+    }
+
     if (!$okUser || !$okPass) {
         auth_rate_limit_record_failure('login');
         usleep(250000); // slow brute force
@@ -65,7 +79,7 @@ function auth_logout(): void {
 
 function auth_logged_in(): bool {
     auth_start_session();
-    return isset($_SESSION['auth_user']) && hash_equals(auth_user(), (string)$_SESSION['auth_user']);
+    return isset($_SESSION['auth_user']) && hash_equals(auth_normalize_user(auth_user()), auth_normalize_user((string)$_SESSION['auth_user']));
 }
 
 function auth_require_web(): void {
@@ -103,7 +117,7 @@ function auth_verify_api_token(?string $token): bool {
     if (!hash_equals($expected, $sig)) return false;
     $data = json_decode((string)base64_decode($payload, true), true);
     if (!is_array($data)) return false;
-    if (!hash_equals(auth_user(), (string)($data['u'] ?? ''))) return false;
+    if (!hash_equals(auth_normalize_user(auth_user()), auth_normalize_user((string)($data['u'] ?? '')))) return false;
     if ((int)($data['exp'] ?? 0) < time()) return false;
     return true;
 }

@@ -1,0 +1,47 @@
+{
+  "name": "csc-outreach-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CSC Outreach desktop app (Electron wrapper around the PHP + SQLite backend)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "pack:win": "electron-builder --win --dir",
+    "dist:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.csc.outreach",
+    "productName": "CSC Outreach",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "app",
+        "filter": [
+          "**/*",
+          "!desktop/**",
+          "!node_modules/**",
+          "!dist/**",
+          "!.git/**"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    }
+  }
+}

@@ -1,0 +1,16 @@
+.git
+.github
+flutter_app/build
+flutter_app/.dart_tool
+flutter_app/android
+flutter_app/ios
+flutter_app/linux
+flutter_app/macos
+flutter_app/windows
+flutter_app/web
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+php_credential.txt
+second_gmail_credential_php_mail.txt
+*.log

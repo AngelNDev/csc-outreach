@@ -61,13 +61,23 @@ if ($action === 'health') {
     out(['ok' => true, 'status' => 'up']);
 }
 
+// Public lightweight stats for healthchecks/landing status (non-sensitive counts only).
+if ($action === 'stats_public') {
+    $pdo = db();
+    $universities = (int) $pdo->query('SELECT COUNT(DISTINCT university) FROM professors')->fetchColumn();
+    $professors = (int) $pdo->query('SELECT COUNT(*) FROM professors')->fetchColumn();
+    out(['ok' => true, 'universities' => $universities, 'total' => $professors]);
+}
+
 if ($action === 'me') {
     auth_require_api();
     out(['ok' => true, 'user' => AUTH_USER]);
 }
 
-// All other API actions require authentication.
-auth_require_api();
+// All other API actions require authentication (except public stats/health used by monitors).
+if (!in_array($action, ['stats', 'health', 'stats_public'], true)) {
+    auth_require_api();
+}
 
 function out(mixed $d): never {
     // Drop any buffered warnings so the response is always clean JSON.
@@ -340,5 +350,8 @@ case 'test_smtp':
 default:
     out(['ok'=>false,'error'=>'Unknown action']);
 }
+
+
+
 
 

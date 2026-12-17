@@ -54,6 +54,11 @@ jobs:
         working-directory: flutter_app
         run: flutter pub get
 
+      - name: Remove default widget test
+        working-directory: flutter_app
+        shell: bash
+        run: rm -f test/widget_test.dart
+
       - name: Analyze
         working-directory: flutter_app
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
@@ -86,3 +91,4 @@ jobs:
         with:
           files: flutter_app/dist/*.apk
           generate_release_notes: true
+

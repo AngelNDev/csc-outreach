@@ -4,7 +4,7 @@ class AppConfig {
   static const String _keyBaseUrl = 'api_base_url';
   // Deployed backend (Render). Change in Settings if your deployment URL differs.
   // Local dev: http://10.0.2.2:8000/api.php (Android emulator) or http://127.0.0.1:8000/api.php (desktop/web).
-  static const String defaultBaseUrl = 'https://csc-outreach.onrender.com/api.php';
+  static const String defaultBaseUrl = 'https://csc-outreach-production.up.railway.app/api.php';
 
   static Future<String> getBaseUrl() async {
     final prefs = await SharedPreferences.getInstance();
@@ -18,3 +18,4 @@ class AppConfig {
     await prefs.setString(_keyBaseUrl, url.trim());
   }
 }
+

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const AUTH_USER = 'LoveGod';
-const AUTH_PASS_HASH = '$2y$10$HkPL3a2InRjaFy.o.mXIc.69tY2ptmIl4YXvUeFPvAJi/b8ElwuYe';
+const AUTH_PASS_HASH = '$2y$10$nyQyfxedkunhukj7ju7zhujTu8aegQ8a6235SniLJZu6eNG0GTEwq';
 
 function auth_secret(): string {
     $key = getenv('APP_AUTH_SECRET');

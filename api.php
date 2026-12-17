@@ -48,7 +48,7 @@ if ($action === 'login') {
         out(['ok' => false, 'error' => 'Invalid username or password']);
     }
     $token = auth_issue_api_token();
-    out(['ok' => true, 'user' => AUTH_USER, 'token' => $token['token'], 'expires_at' => $token['expires_at']]);
+    out(['ok' => true, 'user' => auth_user(), 'token' => $token['token'], 'expires_at' => $token['expires_at']]);
 }
 
 if ($action === 'logout') {
@@ -71,7 +71,7 @@ if ($action === 'stats_public') {
 
 if ($action === 'me') {
     auth_require_api();
-    out(['ok' => true, 'user' => AUTH_USER]);
+    out(['ok' => true, 'user' => auth_user()]);
 }
 
 // All other API actions require authentication (except public stats/health used by monitors).

@@ -1,8 +1,17 @@
 <?php
 declare(strict_types=1);
 
-const AUTH_USER = 'LoveGod'; // v2
-const AUTH_PASS_HASH = '$2y$10$nyQyfxedkunhukj7ju7zhujTu8aegQ8a6235SniLJZu6eNG0GTEwq';
+function auth_user(): string {
+    $u = getenv('APP_AUTH_USER');
+    return (is_string($u) && $u !== '') ? $u : 'LoveGod';
+}
+function auth_pass_hash(): string {
+    $p = getenv('APP_AUTH_PASS');
+    if (is_string($p) && $p !== '') return password_hash($p, PASSWORD_BCRYPT);
+    $h = getenv('APP_AUTH_PASS_HASH');
+    if (is_string($h) && $h !== '') return $h;
+    return '$2y$10$nyQyfxedkunhukj7ju7zhujTu8aegQ8a6235SniLJZu6eNG0GTEwq';
+}
 
 function auth_secret(): string {
     $key = getenv('APP_AUTH_SECRET');
@@ -29,15 +38,15 @@ function auth_start_session(): void {
 function auth_login(string $username, string $password): bool {
     auth_start_session();
     auth_rate_limit_guard('login');
-    $okUser = hash_equals(AUTH_USER, $username);
-    $okPass = password_verify($password, AUTH_PASS_HASH);
+    $okUser = hash_equals(auth_user(), $username);
+    $okPass = password_verify($password, auth_pass_hash());
     if (!$okUser || !$okPass) {
         auth_rate_limit_record_failure('login');
         usleep(250000); // slow brute force
         return false;
     }
     session_regenerate_id(true);
-    $_SESSION['auth_user'] = AUTH_USER;
+    $_SESSION['auth_user'] = auth_user();
     $_SESSION['auth_at'] = time();
     $_SESSION['csrf'] = bin2hex(random_bytes(16));
     auth_rate_limit_clear('login');
@@ -56,7 +65,7 @@ function auth_logout(): void {
 
 function auth_logged_in(): bool {
     auth_start_session();
-    return isset($_SESSION['auth_user']) && hash_equals(AUTH_USER, (string)$_SESSION['auth_user']);
+    return isset($_SESSION['auth_user']) && hash_equals(auth_user(), (string)$_SESSION['auth_user']);
 }
 
 function auth_require_web(): void {
@@ -80,7 +89,7 @@ function auth_csrf_check(?string $token): bool {
 
 function auth_issue_api_token(int $ttlSeconds = 604800): array {
     $exp = time() + $ttlSeconds;
-    $payload = base64_encode(json_encode(['u' => AUTH_USER, 'exp' => $exp], JSON_UNESCAPED_SLASHES));
+    $payload = base64_encode(json_encode(['u' => auth_user(), 'exp' => $exp], JSON_UNESCAPED_SLASHES));
     $sig = hash_hmac('sha256', $payload, auth_secret());
     return ['token' => $payload . '.' . $sig, 'expires_at' => $exp];
 }
@@ -94,7 +103,7 @@ function auth_verify_api_token(?string $token): bool {
     if (!hash_equals($expected, $sig)) return false;
     $data = json_decode((string)base64_decode($payload, true), true);
     if (!is_array($data)) return false;
-    if (!hash_equals(AUTH_USER, (string)($data['u'] ?? ''))) return false;
+    if (!hash_equals(auth_user(), (string)($data['u'] ?? ''))) return false;
     if ((int)($data['exp'] ?? 0) < time()) return false;
     return true;
 }

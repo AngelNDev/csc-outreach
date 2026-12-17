@@ -8,9 +8,10 @@ RUN apt-get update \
 WORKDIR /app
 COPY . /app
 
-# The SQLite DB and credentials should be mounted at runtime:
+# The SQLite DB and credentials should be mounted/provided at runtime:
 #   -v ./data:/app/data
 #   -v ./php_credential.txt:/app/php_credential.txt:ro
+ENV PORT=8000
 EXPOSE 8000
 
-CMD ["php", "-S", "0.0.0.0:8000", "-t", "/app"]
+CMD ["sh", "-c", "php -S 0.0.0.0:${PORT:-8000} -t /app"]

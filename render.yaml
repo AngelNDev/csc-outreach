@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: csc-outreach
+    env: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api.php?action=stats
+    envVars:
+      - key: PORT
+        value: 8000

@@ -38,10 +38,17 @@ jobs:
         shell: bash
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q 'android.permission.INTERNET' ""; then
-            sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' ""
+          if [ -f "$MANIFEST" ]; then
+            if grep -q "android.permission.INTERNET" "$MANIFEST"; then
+              echo "INTERNET permission already present"
+            else
+              sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$MANIFEST"
+              echo "Added INTERNET permission"
+            fi
+            grep -n "INTERNET" "$MANIFEST" || true
+          else
+            echo "Manifest not found at $MANIFEST (skipping)"
           fi
-          grep -n "INTERNET" "" || true
 
       - name: Install dependencies
         working-directory: flutter_app
@@ -79,4 +86,3 @@ jobs:
         with:
           files: flutter_app/dist/*.apk
           generate_release_notes: true
-

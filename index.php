@@ -130,57 +130,24 @@ $sort = (string) ($_GET['sort'] ?? '');
 $visibleCards = dir_query_page($filter, $search, $uniFilter, 'all', 'all', $sort, 0, $PAGE_SIZE, $filteredCount);
 $moreCount = max(0, $filteredCount - $PAGE_SIZE);
 
-// ---------- Map data: universities -> coordinates (OpenStreetMap) ----------
+// ---------- Map data (lightweight counts only; full payload lazy-loaded via API) ----------
 $coordFile = __DIR__ . '/data/university_coords.json';
 $coordData = db_kv_load('university_coords');
 if (!is_array($coordData)) {
-    $coordData = file_exists($coordFile) ? json_decode(file_get_contents($coordFile), true) : null;
+    $coordData = file_exists($coordFile) ? json_decode((string)@file_get_contents($coordFile), true) : null;
 }
 $nameToCanonical = is_array($coordData['byName'] ?? null) ? $coordData['byName'] : [];
-
-// Index uniStats by canonical name upfront for O(1) group collation
-$canonStats = [];
-foreach ($uniStats as $raw => $st) {
-    $canon = $nameToCanonical[$raw] ?? $raw;
-    if (!isset($canonStats[$canon])) $canonStats[$canon] = [];
-    $canonStats[$canon][] = ['n' => $raw, 'total' => $st['total'], 'sent' => $st['sent'], 'acc' => $st['acc']];
-}
-
-$mapGroups = [];
-$uniGroupIndex = [];
+$mappedGroups = 0;
 if (is_array($coordData['groups'] ?? null)) {
     foreach ($coordData['groups'] as $g) {
-        if ($g['lat'] === null || $g['lon'] === null) continue;
-        $canon = $g['canonical'] ?? '';
-        $members = $canonStats[$canon] ?? [];
-        // Keep universities with no professors yet (e.g. newly added admission portals)
-        // so they still appear on the map and in the country/region filters.
-        if (!is_array($members)) $members = [];
-
-        $gTotal = 0; $gSent = 0; $gAcc = 0;
-        foreach ($members as $m) {
-            $gTotal += $m['total'];
-            $gSent += $m['sent'];
-            $gAcc += $m['acc'];
-        }
-        usort($members, fn($a, $b) => strcmp($a['n'], $b['n']));
-        $mapGroups[] = [
-            'c' => $canon,
-            'lat' => (float)$g['lat'],
-            'lon' => (float)$g['lon'],
-            'city' => $g['city'] ?? '',
-            'country' => $g['country'] ?? '',
-            'total' => $gTotal,
-            'sent' => $gSent,
-            'acc' => $gAcc,
-            'names' => $members,
-        ];
-        $idx = count($mapGroups) - 1;
-        foreach ($members as $m) $uniGroupIndex[$m['n']] = $idx;
+        if (($g['lat'] ?? null) !== null && ($g['lon'] ?? null) !== null) $mappedGroups++;
     }
 }
-$mappedGroups = count($mapGroups);
-$mappedUnis = count($uniGroupIndex);
+$mappedUnis = 0;
+foreach ($uniStats as $raw => $_st) {
+    if (isset($nameToCanonical[$raw])) $mappedUnis++;
+}
+if ($mappedUnis === 0) $mappedUnis = count($uniStats);
 
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 ?>
@@ -193,7 +160,12 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/leaflet/leaflet.css">
+    <link rel="preload" href="assets/app.css?v=19" as="style">
+    <link rel="stylesheet" href="assets/app.css?v=19">
+    <link rel="stylesheet" href="assets/desktop.css?v=2">
+    <link rel="stylesheet" href="assets/ui-refresh.css?v=1">
+    <link rel="stylesheet" href="assets/leaflet/leaflet.css" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="assets/leaflet/leaflet.css"></noscript>
     <script>
     try {
         var _t = localStorage.getItem('csc-theme');
@@ -201,8 +173,6 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
         if (localStorage.getItem('csc-map') === '0') document.documentElement.classList.add('no-map');
     } catch (e) {}
     </script>
-    <link rel="stylesheet" href="assets/app.css?v=18">
-    <link rel="stylesheet" href="assets/desktop.css?v=1">
 </head>
 <body>
 <div class="side-backdrop" id="sideBackdrop"></div>
@@ -356,9 +326,9 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
             <section class="insights" aria-label="Dashboard insights">
                 <div class="insights-hero">
                     <div class="insights-copy">
-                        <span class="eyebrow">Outreach Command Center</span>
-                        <h2>Run smarter, faster outreach</h2>
-                        <p>Track progress, prioritize follow-ups, and manage verified faculty contacts from one powerful workspace.</p>
+                        <span class="eyebrow">Research outreach workspace</span>
+                        <h2>A clearer way to manage faculty outreach.</h2>
+                        <p>See progress at a glance, focus on the right follow-ups, and work through verified faculty contacts with confidence.</p>
                     </div>
                     <div class="insights-actions">
                         <button class="btn btn-ghost btn-sm" type="button" id="resetQuotaBtn" onclick="resetTodayQuota()" title="Clear today's send counter so the full daily quota is available again">
@@ -674,7 +644,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
 </div>
 
 <script>
-var UNI_GEO = <?= json_encode($mapGroups, $jsonFlags) ?>;
+var UNI_GEO = null;
+var UNI_GEO_URL = 'api.php?action=map_groups';
 var TOTAL_UNIVERSITIES = <?= count($universities) ?>;
 var ADM_TIMELINES = <?= json_encode(load_admission_timelines(), $jsonFlags) ?>;
 var CURRENT_UNI = <?= json_encode($uniFilter, $jsonFlags) ?>;
@@ -685,10 +656,12 @@ var SMTP_USER_JS = <?= json_encode(SMTP_USER, $jsonFlags) ?>;
 var EMAIL_QUOTA = <?= (int)EMAIL_QUOTA ?>;
 var SENT_COUNT = <?= (int)$sentTodayCount ?>;
 </script>
-<script src="assets/leaflet/leaflet.js"></script>
-<script src="assets/region_filter.js?v=3"></script>
-<script src="assets/app.js?v=31"></script>
+<script defer src="assets/leaflet/leaflet.js"></script>
+<script defer src="assets/region_filter.js?v=3"></script>
+<script defer src="assets/app.js?v=32"></script>
 </body>
 </html>
+
+
 
 

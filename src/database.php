@@ -12,17 +12,35 @@ declare(strict_types=1);
  * Run the one-time import with:  php data/migrate_json_to_sqlite.php
  */
 
-const DB_FILE = __DIR__ . '/../data/app.db';
+function db_file(): string
+{
+    static $resolved = null;
+    if ($resolved !== null) return $resolved;
+
+    $env = getenv('CSC_DB_FILE');
+    if (is_string($env) && trim($env) !== '') {
+        $resolved = trim($env);
+        return $resolved;
+    }
+
+    $resolved = __DIR__ . '/../data/app.db';
+    return $resolved;
+}
+
+if (!defined('DB_FILE')) {
+    define('DB_FILE', db_file());
+}
 
 function db(): PDO
 {
     static $pdo = null;
     if ($pdo instanceof PDO) return $pdo;
 
-    if (!is_dir(dirname(DB_FILE))) mkdir(dirname(DB_FILE), 0775, true);
+    $dbFile = db_file();
+    if (!is_dir(dirname($dbFile))) mkdir(dirname($dbFile), 0775, true);
 
-    $created = !file_exists(DB_FILE);
-    $pdo = new PDO('sqlite:' . DB_FILE);
+    $created = !file_exists($dbFile);
+    $pdo = new PDO('sqlite:' . $dbFile);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
     $pdo->exec('PRAGMA journal_mode = WAL');
@@ -64,6 +82,10 @@ function db_ensure_schema(PDO $pdo): void
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_professors_uni ON professors(university)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_professors_sent ON professors(sent)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS idx_professors_email ON professors(email)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_professors_accepted ON professors(accepted)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_professors_rejected ON professors(rejected)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_professors_followup ON professors(followup_sent)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_professors_sent_at ON professors(sent_at)');
 
     $pdo->exec('CREATE TABLE IF NOT EXISTS kv (
         key TEXT PRIMARY KEY,
@@ -176,7 +198,7 @@ function professors_reassign_conflicting_ids(array $profs, PDO $pdo): array
 
 function db_import_json(PDO $pdo): array
 {
-    $dir = dirname(DB_FILE);
+    $dir = dirname(db_file());
     $imported = 0;
     $prof = is_file($dir . '/professors.json') ? json_decode((string) file_get_contents($dir . '/professors.json'), true) : [];
     if (is_array($prof)) {
@@ -372,3 +394,4 @@ function db_kv_save(string $key, $value): void
 {
     db_kv_json_save(db(), $key, $value);
 }
+

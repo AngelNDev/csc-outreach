@@ -45,8 +45,7 @@ if ($action === 'login') {
     $username = (string) ($input['username'] ?? $_POST['username'] ?? '');
     $password = (string) ($input['password'] ?? $_POST['password'] ?? '');
     if (!auth_login($username, $password)) {
-        $reason = $GLOBALS['AUTH_FAIL_REASON'] ?? 'invalid';
-        out(['ok' => false, 'error' => 'Invalid username or password', 'reason' => $reason]);
+        out(['ok' => false, 'error' => 'Invalid username or password']);
     }
     $token = auth_issue_api_token();
     out(['ok' => true, 'user' => auth_user(), 'token' => $token['token'], 'expires_at' => $token['expires_at']]);
@@ -214,6 +213,46 @@ case 'professors':
         'loaded' => count($page),
         'offset' => $offset,
     ]);
+
+case 'map_groups':
+    $coordData = db_kv_load('university_coords');
+    if (!is_array($coordData)) {
+        $coordFile = __DIR__ . '/data/university_coords.json';
+        $coordData = file_exists($coordFile) ? json_decode((string)@file_get_contents($coordFile), true) : null;
+    }
+    $nameToCanonical = is_array($coordData['byName'] ?? null) ? $coordData['byName'] : [];
+    $stats = dir_stats_sql();
+    $uniStats = $stats['uniStats'];
+    $canonStats = [];
+    foreach ($uniStats as $raw => $st) {
+        $canon = $nameToCanonical[$raw] ?? $raw;
+        if (!isset($canonStats[$canon])) $canonStats[$canon] = [];
+        $canonStats[$canon][] = ['n' => $raw, 'total' => (int)$st['total'], 'sent' => (int)$st['sent'], 'acc' => (int)$st['acc']];
+    }
+    $mapGroups = [];
+    if (is_array($coordData['groups'] ?? null)) {
+        foreach ($coordData['groups'] as $g) {
+            if (($g['lat'] ?? null) === null || ($g['lon'] ?? null) === null) continue;
+            $canon = $g['canonical'] ?? '';
+            $members = $canonStats[$canon] ?? [];
+            if (!is_array($members)) $members = [];
+            $gTotal = 0; $gSent = 0; $gAcc = 0;
+            foreach ($members as $m) { $gTotal += $m['total']; $gSent += $m['sent']; $gAcc += $m['acc']; }
+            usort($members, fn($a, $b) => strcmp($a['n'], $b['n']));
+            $mapGroups[] = [
+                'c' => $canon,
+                'lat' => (float)$g['lat'],
+                'lon' => (float)$g['lon'],
+                'city' => $g['city'] ?? '',
+                'country' => $g['country'] ?? '',
+                'total' => $gTotal,
+                'sent' => $gSent,
+                'acc' => $gAcc,
+                'names' => $members,
+            ];
+        }
+    }
+    out(['ok' => true, 'groups' => $mapGroups]);
 
 case 'universities':
     $names = dir_uni_names();

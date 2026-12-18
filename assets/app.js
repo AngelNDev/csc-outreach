@@ -1211,19 +1211,47 @@ function resolveAdmissionTimeline(g) {
     }
     return { masters: "Admission timeline not found. Check the university's official graduate admissions page for current Master's deadlines (previous-year cycles can be used as an approximate guide).", approx: true, source: '', intake: '', based_on: '', note: '' };
 }
-function initMap() {
+var mapDataPromise = null;
+var mapInitStarted = false;
+function ensureMapData() {
+    if (Array.isArray(UNI_GEO)) return Promise.resolve(UNI_GEO);
+    if (mapDataPromise) return mapDataPromise;
+    var url = (typeof UNI_GEO_URL !== 'undefined' && UNI_GEO_URL) ? UNI_GEO_URL : 'api.php?action=map_groups';
+    mapDataPromise = fetch(url, {credentials:'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(d){ UNI_GEO = (d && d.ok && Array.isArray(d.groups)) ? d.groups : []; return UNI_GEO; })
+        .catch(function(){ UNI_GEO = []; return UNI_GEO; });
+    return mapDataPromise;
+}
+function initMap(force) {
     var box = document.getElementById('map');
-    if (!box || typeof L === 'undefined') {
-        if (box) box.innerHTML = '<div class="map-fallback">Map library unavailable.</div>';
-        return;
-    }
-    var needsOpen = !!(CURRENT_UNI && uniIndex[CURRENT_UNI]);
+    if (!box || mapInitStarted || map) return;
+    var needsOpen = !!(CURRENT_UNI);
     if (needsOpen) openMap();
-    var delay = needsOpen ? 400 : 0;
-    setTimeout(function() { initMapBody(box); }, delay);
+    var shouldRun = force || needsOpen || !document.documentElement.classList.contains('no-map');
+    if (!shouldRun) return; // map hidden; will init when toggled open
+    mapInitStarted = true;
+    var run = function() {
+        if (typeof L === 'undefined') {
+            var tries = 0;
+            var t = setInterval(function(){
+                tries++;
+                if (typeof L !== 'undefined') { clearInterval(t); ensureMapData().then(function(){ initMapBody(box); }); }
+                else if (tries > 40) { clearInterval(t); mapInitStarted = false; box.innerHTML = '<div class="map-fallback">Map library unavailable.</div>'; }
+            }, 100);
+            return;
+        }
+        ensureMapData().then(function(){ initMapBody(box); });
+    };
+    if (needsOpen) { setTimeout(run, 250); }
+    else if (force) { run(); }
+    else if ('requestIdleCallback' in window) { requestIdleCallback(run, {timeout: 2500}); }
+    else { setTimeout(run, 900); }
 }
 
 function initMapBody(box) {
+    if (map) return;
+    if (!Array.isArray(UNI_GEO)) UNI_GEO = [];
     map = L.map(box, { zoomControl: true, attributionControl: true, worldCopyJump: true, minZoom: 2 });
     var tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -1372,6 +1400,7 @@ function refreshLiveStats() {
         .catch(function(){});
 }
 function updateRegionStats() {
+    if (!Array.isArray(UNI_GEO)) { return; }
     var visibleGroups = UNI_GEO.filter(function(g){ return matchRegion(g) && matchCountry(g); });
     var mappedUnis = 0;
     visibleGroups.forEach(function(g){ mappedUnis += (g.names && g.names.length) ? g.names.length : 1; });
@@ -1567,11 +1596,11 @@ function toggleMap() {
     if (isNarrow()) {
         var open = document.documentElement.classList.toggle('map-open');
         if (bd) bd.classList.toggle('on', open);
-        if (open) setTimeout(function(){ if (map) map.invalidateSize(true); }, 260);
+        if (open) { if (!map) initMap(true); setTimeout(function(){ if (map) map.invalidateSize(true); }, 260); }
     } else {
         var hidden = document.documentElement.classList.toggle('no-map');
         try { localStorage.setItem('csc-map', hidden ? '0' : '1'); } catch (e) {}
-        if (!hidden) setTimeout(function(){ if (map) map.invalidateSize(true); }, 80);
+        if (!hidden) { if (!map) initMap(true); setTimeout(function(){ if (map) map.invalidateSize(true); }, 80); }
     }
 }
 document.addEventListener('click', function(e) {
